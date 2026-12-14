@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>Freezer Inventory</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      margin: 0; padding: 16px; background: #111827; color: #f9fafb;
+    }
+    h1 { font-size: 1.4rem; margin: 0 0 16px; text-align: center; }
+    h2 { font-size: 1.15rem; margin: 0 0 12px; }
+    .menu-grid { display: flex; flex-direction: column; gap: 12px; max-width: 440px; margin: 0 auto; }
+    .menu-btn {
+      width: 100%; padding: 18px 16px; border: none; border-radius: 12px;
+      font-size: 1.05rem; font-weight: 700; cursor: pointer; text-align: left;
+      display: flex; justify-content: space-between; align-items: center;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.3);
+    }
+    .btn-add-out { background: #2563eb; color: #fff; }
+    .btn-use-out { background: #1e3a8a; color: #dbeafe; border: 1px solid #3b82f6; }
+    .btn-add-in  { background: #059669; color: #fff; }
+    .btn-use-in  { background: #064e3b; color: #d1fae5; border: 1px solid #10b981; }
+    .btn-list    { background: #374151; color: #f9fafb; margin-top: 6px; }
+    .screen { display: none; max-width: 460px; margin: 0 auto; }
+    .screen.active { display: block; }
+    .camera-wrap {
+      position: relative; width: 100%; background: #000; border-radius: 12px;
+      overflow: hidden; min-height: 240px; margin-bottom: 12px;
+    }
+    video#nativeVideo { width: 100%; display: block; object-fit: cover; max-height: 320px; }
+    .scan-guide {
+      position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+      width: 72%; height: 110px; border: 2px solid #34d399; border-radius: 10px;
+      box-shadow: 0 0 0 9999px rgba(0,0,0,0.45); pointer-events: none;
+    }
+    .banner {
+      padding: 12px 14px; border-radius: 10px; font-weight: 600; font-size: 0.95rem;
+      margin-bottom: 12px; background: #1f2937; border-left: 4px solid #60a5fa;
+    }
+    .banner.success { background: #064e3b; border-left-color: #34d399; color: #ecfdf5; }
+    .banner.warn    { background: #7f1d1d; border-left-color: #f87171; color: #fef2f2; }
+    .card { background: #1f2937; padding: 14px; border-radius: 12px; margin-bottom: 12px; }
+    label { display: block; font-size: 0.85rem; color: #9ca3af; margin: 8px 0 4px; }
+    input {
+      width: 100%; padding: 12px; border-radius: 8px; border: 1px solid #4b5563;
+      background: #111827; color: #fff; font-size: 1rem;
+    }
+    .action-btn {
+      width: 100%; padding: 14px; border: none; border-radius: 10px;
+      font-size: 1rem; font-weight: 700; cursor: pointer; margin-top: 10px;
+    }
+    .btn-primary { background: #2563eb; color: #fff; }
+    .btn-back { background: #4b5563; color: #fff; margin-top: 14px; }
+    .filter-tabs { display: flex; gap: 8px; margin-bottom: 12px; }
+    .filter-tab {
+      flex: 1; padding: 10px; border: none; border-radius: 8px;
+      background: #374151; color: #d1d5db; font-weight: 600; cursor: pointer;
+    }
+    .filter-tab.active { background: #2563eb; color: #fff; }
+    .inv-row {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 10px 0; border-bottom: 1px solid #374151;
+    }
+    .inv-row:last-child { border-bottom: none; }
+    .inv-meta { font-size: 0.8rem; color: #9ca3af; margin-top: 2px; }
+    .use-mini-btn {
+      padding: 8px 12px; border: none; border-radius: 8px;
+      background: #dc2626; color: #fff; font-weight: 700; cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+
+  <div id="menuScreen" class="screen active">
+    <h1>Freezer Inventory</h1>
+    <div class="menu-grid">
+      <button class="menu-btn btn-add-out" onclick="openScanner('ADD', 'Outdoor')">
+        <span>Add to outdoor freezer</span><span>＋</span>
+      </button>
+      <button class="menu-btn btn-use-out" onclick="openScanner('USE', 'Outdoor')">
+        <span>Use from outdoor freezer</span><span>－</span>
+      </button>
+      <button class="menu-btn btn-add-in" onclick="openScanner('ADD', 'Indoor')">
+        <span>Add to indoor freezer</span><span>＋</span>
+      </button>
+      <button class="menu-btn btn-use-in" onclick="openScanner('USE', 'Indoor')">
+        <span>Use from indoor freezer</span><span>－</span>
+      </button>
+      <button class="menu-btn btn-list" onclick="openList()">
+        <span>List contents</span><span>☰</span>
+      </button>
+    </div>
+  </div>
+
+  <div id="scanScreen" class="screen">
+    <h2 id="scanHeader">Scan Item</h2>
+    <div id="scanBanner" class="banner">Starting camera...</div>
+    <div class="camera-wrap">
+      <video id="nativeVideo" playsinline autoplay muted></video>
+      <div class="scan-guide" id="scanGuide"></div>
+      <div id="fallbackReader" style="display:none;"></div>
+    </div>
+
+    <div id="manualForm" class="card" style="display:none;">
+      <strong>New Product — Enter Details</strong>
+      <label>Barcode</label>
+      <input id="manualBarcode" type="text" readonly>
+      <label>Product Name *</label>
+      <input id="manualName" type="text" placeholder="e.g., Birds Eye Garden Peas 800g">
+      <label>Expiry Date (Optional)</label>
+      <input id="manualExpiry" type="date">
+      <button class="action-btn btn-primary" onclick="submitManualItem()">Save & Add to Freezer</button>
+    </div>
+
+    <button class="action-btn btn-back" onclick="returnToMenu()">Return to Main Menu</button>
+  </div>
+
+  <div id="listScreen" class="screen">
+    <h2>Freezer Contents</h2>
+    <div class="filter-tabs">
+      <button id="tabAll" class="filter-tab active" onclick="setListFilter('ALL')">All</button>
+      <button id="tabOutdoor" class="filter-tab" onclick="setListFilter('Outdoor')">Outdoor</button>
+      <button id="tabIndoor" class="filter-tab" onclick="setListFilter('Indoor')">Indoor</button>
+    </div>
+    <div class="card" id="listContainer">Loading...</div>
+    <button class="action-btn btn-back" onclick="returnToMenu()">Return to Main Menu</button>
+  </div>
+
+  <script>
+    const API_URL = https://script.google.com/macros/s/AKfycbxdC1w2nKcFpm4NXHpk80MaC9ivW0jafhXn_qCjzw4ZLUbb0MfhpDNjuqB79Z-6NVN3/exec';
+
+    let appData = { inventory: [], catalog: {} };
+    let currentAction = 'ADD';
+    let currentFreezer = 'Outdoor';
+    let listFilter = 'ALL';
+    let mediaStream = null;
+    let detectTimer = null;
+    let fallbackScanner = null;
+    let scanPaused = false;
+    let lastCode = '';
+    let lastScanTime = 0;
+
+    async function apiCall(payload) {
+      const res = await fetch(API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(payload)
+      });
+      return res.json();
+    }
+
+    fetch(API_URL).then(r => r.json()).then(data => { appData = data; });
+
+    function showScreen(id) {
+      document.querySelectorAll('.screen').forEach(el => el.classList.remove('active'));
+      document.getElementById(id).classList.add('active');
+    }
+
+    function setBanner(msg, type = '') {
+      const el = document.getElementById('scanBanner');
+      el.textContent = msg;
+      el.className = 'banner' + (type ? ' ' + type : '');
+    }
+
+    function openScanner(action, freezer) {
+      currentAction = action;
+      currentFreezer = freezer;
+      scanPaused = false;
+      lastCode = '';
+      document.getElementById('manualForm').style.display = 'none';
+      document.getElementById('scanHeader').textContent =
+        (action === 'ADD' ? 'Add to ' : 'Use from ') + freezer.toLowerCase() + ' freezer';
+      setBanner('Point camera at barcode...');
+      showScreen('scanScreen');
+      startCamera();
+    }
+
+    function returnToMenu() {
+      stopCamera();
+      showScreen('menuScreen');
+    }
+
+    async function startCamera() {
+      stopCamera();
+      const video = document.getElementById('nativeVideo');
+      const guide = document.getElementById('scanGuide');
+      const fallbackDiv = document.getElementById('fallbackReader');
+
+      if ('BarcodeDetector' in window) {
+        try {
+          video.style.display = 'block';
+          guide.style.display = 'block';
+          fallbackDiv.style.display = 'none';
+
+          mediaStream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+            audio: false
+          });
+          video.srcObject = mediaStream;
+          await video.play();
+
+          const detector = new BarcodeDetector({
+            formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'qr_code']
+          });
+
+          detectTimer = setInterval(async () => {
+            if (scanPaused || video.readyState < 2) return;
+            try {
+              const barcodes = await detector.detect(video);
+              if (barcodes.length > 0) handleDetectedBarcode(barcodes[0].rawValue);
+            } catch (e) {}
+          }, 250);
+          return;
+        } catch (err) {
+          setBanner('Camera Error: ' + err, 'warn');
+          return;
+        }
+      }
+
+      video.style.display = 'none';
+      guide.style.display = 'none';
+      fallbackDiv.style.display = 'block';
+      fallbackScanner = new Html5Qrcode('fallbackReader');
+      fallbackScanner.start(
+        { facingMode: 'environment' },
+        { fps: 10, qrbox: { width: 250, height: 130 } },
+        (decodedText) => { if (!scanPaused) handleDetectedBarcode(decodedText); }
+      ).catch(err => setBanner('Camera error: ' + err, 'warn'));
+    }
+
+    function stopCamera() {
+      if (detectTimer) { clearInterval(detectTimer); detectTimer = null; }
+      if (mediaStream) { mediaStream.getTracks().forEach(t => t.stop()); mediaStream = null; }
+      if (fallbackScanner) { fallbackScanner.stop().catch(() => {}); fallbackScanner = null; }
+    }
+
+    function handleDetectedBarcode(rawCode) {
+      const code = String(rawCode).trim();
+      const now = Date.now();
+      if (code === lastCode && (now - lastScanTime) < 3000) return;
+      lastCode = code;
+      lastScanTime = now;
+      scanPaused = true;
+      if (navigator.vibrate) navigator.vibrate(80);
+
+      if (currentAction === 'ADD') handleAddFlow(code);
+      else handleUseFlow(code);
+    }
+
+    async function handleAddFlow(code) {
+      const existing = appData.inventory.find(i => i.barcode === code && i.freezer === currentFreezer);
+      const cachedName = existing ? existing.name : appData.catalog[code];
+      setBanner(cachedName ? `Adding ${cachedName}...` : `Looking up barcode ${code}...`);
+
+      const res = await apiCall({ action: 'ADD', barcode: code, freezer: currentFreezer });
+      if (res.status === 'ADDED') {
+        appData = res.data;
+        setBanner(`${res.name} has been added to the ${currentFreezer.toLowerCase()} freezer (Qty: ${res.qty})`, 'success');
+        scanPaused = false;
+      } else if (res.status === 'NOT_FOUND') {
+        setBanner(`Product not found (${code}). Enter details below:`, 'warn');
+        document.getElementById('manualBarcode').value = code;
+        document.getElementById('manualName').value = '';
+        document.getElementById('manualExpiry').value = '';
+        document.getElementById('manualForm').style.display = 'block';
+      }
+    }
+
+    async function submitManualItem() {
+      const code = document.getElementById('manualBarcode').value;
+      const name = document.getElementById('manualName').value.trim();
+      const expiry = document.getElementById('manualExpiry').value;
+      if (!name) { setBanner('Please enter a product name.', 'warn'); return; }
+      setBanner(`Adding ${name}...`);
+      document.getElementById('manualForm').style.display = 'none';
+
+      const res = await apiCall({ action: 'ADD', barcode: code, freezer: currentFreezer, manualName: name, expiryDate: expiry });
+      if (res.status === 'ADDED') {
+        appData = res.data;
+        setBanner(`${res.name} has been added to the ${currentFreezer.toLowerCase()} freezer`, 'success');
+      }
+      scanPaused = false;
+    }
+
+    async function handleUseFlow(code) {
+      setBanner(`Checking ${currentFreezer.toLowerCase()} freezer for ${code}...`);
+      const res = await apiCall({ action: 'USE', barcode: code, freezer: currentFreezer });
+      appData = res.data;
+      if (res.status === 'REMOVED') {
+        setBanner(`${res.name} has been removed from the ${currentFreezer.toLowerCase()} freezer (Left: ${res.remaining})`, 'success');
+      } else {
+        setBanner(`Barcode ${code} was not found in the ${currentFreezer.toLowerCase()} freezer.`, 'warn');
+      }
+      scanPaused = false;
+    }
+
+    async function openList() {
+      showScreen('listScreen');
+      renderList();
+      appData = await fetch(API_URL).then(r => r.json());
+      renderList();
+    }
+
+    function setListFilter(filter) {
+      listFilter = filter;
+      document.getElementById('tabAll').className = 'filter-tab' + (filter === 'ALL' ? ' active' : '');
+      document.getElementById('tabOutdoor').className = 'filter-tab' + (filter === 'Outdoor' ? ' active' : '');
+      document.getElementById('tabIndoor').className = 'filter-tab' + (filter === 'Indoor' ? ' active' : '');
+      renderList();
+    }
+
+    function renderList() {
+      const container = document.getElementById('listContainer');
+      const filtered = appData.inventory.filter(item => listFilter === 'ALL' || item.freezer === listFilter);
+      if (!filtered.length) {
+        container.innerHTML = '<div class="inv-meta">No items in this freezer.</div>';
+        return;
+      }
+      container.innerHTML = filtered.map(item => `
+        <div class="inv-row">
+          <div>
+            <div><strong>${escapeHtml(item.name)}</strong> (×${item.qty})</div>
+            <div class="inv-meta">${item.freezer} Freezer · Added ${item.dateAdded}${item.expiryDate ? ' · Exp ' + item.expiryDate : ''}</div>
+          </div>
+          <button class="use-mini-btn" onclick="quickUse('${item.barcode}', '${item.freezer}')">Use 1</button>
+        </div>
+      `).join('');
+    }
+
+    async function quickUse(barcode, freezer) {
+      const res = await apiCall({ action: 'USE', barcode: barcode, freezer: freezer });
+      appData = res.data;
+      renderList();
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+    }
+  </script>
+</body>
+</html>
